@@ -48,4 +48,11 @@ set_permissive
 firmware_check
 load_properties
 
+# Replace /dev/block/by-name directory with symlink so legacy edify updater-scripts work
+if [ -d /dev/block/by-name ] && [ ! -L /dev/block/by-name ]; then
+    rm -rf /dev/block/by-name
+    ln -s /dev/block/bootdevice/by-name /dev/block/by-name
+fi
+
 exit 0
+

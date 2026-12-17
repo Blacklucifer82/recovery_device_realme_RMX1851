@@ -37,7 +37,7 @@ BOARD_KERNEL_CMDLINE += swiotlb=1
 BOARD_KERNEL_CMDLINE += loop.max_part=16
 BOARD_KERNEL_CMDLINE += kpti=off
 BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
-BOARD_KERNEL_CMDLINE += androidboot.boot_devices=soc/1d84000.ufshc
+BOARD_KERNEL_CMDLINE += androidboot.boot_devices=soc/7c4000.sdhci
 
 ifeq ($(LAZY_INCLUDE_DEBUG_FLAGS), true)
     # Kernel debug-related command line options
@@ -109,4 +109,4 @@ TW_OZIP_DECRYPT_KEY := 1c4c1ea3a12531ae491b21bb31613c11
 # Logical partitions
 TW_INCLUDE_LOGICAL := my_carrier my_company my_custom my_engineering my_heytap my_manifest my_preload my_product my_region my_stock my_version
 
-PRODUCT_PROPERTY_OVERRIDES += ro.product.first_api_level=28
+PRODUCT_SHIPPING_API_LEVEL := 28

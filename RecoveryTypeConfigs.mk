@@ -165,7 +165,6 @@ else ifeq ($(LAZY_TARGET_RECOVERY_TYPE), ofrp)
     # Replace toolbox getprop with full getprop
     FOX_REPLACE_TOOLBOX_GETPROP := 1
     # Use nano editor
-    FOX_USE_NANO_EDITOR := 1
     # Enable LP tools
     OF_ENABLE_LPTOOLS := 1
 else ifeq ($(LAZY_TARGET_RECOVERY_TYPE), shrp)

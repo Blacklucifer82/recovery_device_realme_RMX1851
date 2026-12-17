@@ -29,9 +29,10 @@ $(call inherit-product, $(DEVICE_PATH)/device.mk)
 
 # Configure
 $(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/default_art_config.mk)
+PRODUCT_APEX_SYSTEM_SERVER_JARS += com.android.crashrecovery:service-crashrecovery
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product-if-exists, $(SRC_TARGET_DIR)/product/gsi_keys.mk)
-$(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 
 PRODUCT_BUILD_PROP_OVERRIDES += \
     PRIVATE_BUILD_DESC="RMX1851-user 11 RKQ1.201217.002 1650246662208 release-keys" \
@@ -43,3 +44,8 @@ BUILD_FINGERPRINT := Realme/RMX1851/RMX1851:11/RKQ1.201217.002/1650246662208:use
 
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.build.fingerprint=$(BUILD_FINGERPRINT)
+# RMX1851 uses 4KB pages; skip 16KB prebuilt ELF alignment check
+PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false
+
+# RMX1851 is non-A/B
+AB_OTA_UPDATER := false

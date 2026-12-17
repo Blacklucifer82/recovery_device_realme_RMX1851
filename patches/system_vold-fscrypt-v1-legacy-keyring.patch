@@ -1,0 +1,239 @@
+diff --git a/FsCrypt.cpp b/FsCrypt.cpp
+index fa952a6..9a1cbe7 100644
+--- a/FsCrypt.cpp
++++ b/FsCrypt.cpp
+@@ -584,11 +584,9 @@ install:
+     KeyBuffer per_boot_key;
+     if (!generateStorageKey(makeGen(s_data_options), &per_boot_key)) return false;
+     EncryptionPolicy per_boot_policy;
+-    if (!install_storage_key(DATA_MNT_POINT, s_data_options, per_boot_key, &per_boot_policy))
+-        return false;
++    if (!install_storage_key(DATA_MNT_POINT, s_data_options, per_boot_key, &per_boot_policy)) return false;
+     std::string per_boot_ref_filename = std::string("/data") + fscrypt_key_per_boot_ref;
+-    if (!android::vold::writeStringToFile(per_boot_policy.key_raw_ref, per_boot_ref_filename))
+-        return false;
++    if (!android::vold::writeStringToFile(per_boot_policy.key_raw_ref, per_boot_ref_filename)) return false;
+     LOG(INFO) << "Wrote per boot key reference to:" << per_boot_ref_filename;
+ 
+     return true;
+@@ -655,6 +653,7 @@ bool fscrypt_init_user0() {
+     LOG(INFO) << "fscrypt_init_user0";
+ 
+     if (IsFbeEnabled()) {
++        prepare_dir(std::string(DATA_MNT_POINT) + "/misc/vold", 0700, AID_ROOT, AID_ROOT);
+         if (!prepare_dir(user_key_dir, 0700, AID_ROOT, AID_ROOT)) return false;
+         if (!prepare_dir(user_key_dir + "/ce", 0700, AID_ROOT, AID_ROOT)) return false;
+         if (!prepare_dir(user_key_dir + "/de", 0700, AID_ROOT, AID_ROOT)) return false;
+@@ -992,10 +991,7 @@ bool fscrypt_prepare_user_storage(const std::string& volume_uuid, userid_t user_
+ 
+         if (IsFbeEnabled()) {
+             auto it = s_de_policies.find(user_id);
+-            if (it == s_de_policies.end()) {
+-                LOG(ERROR) << "Cannot find DE policy for user " << user_id;
+-                return false;
+-            }
++            if (it == s_de_policies.end()) { LOG(ERROR) << "Cannot find DE policy for user " << user_id; return false; }
+             UserPolicies& user_de_policies = it->second;
+             if (volume_uuid.empty()) {
+                 de_policy = user_de_policies.internal;
+@@ -1012,16 +1008,12 @@ bool fscrypt_prepare_user_storage(const std::string& volume_uuid, userid_t user_
+             if (!prepare_dir(system_legacy_path, 0700, AID_SYSTEM, AID_SYSTEM)) return false;
+             if (!prepare_dir(profiles_de_path, 0771, AID_SYSTEM, AID_SYSTEM)) return false;
+ 
+-            if (!prepare_dir_with_policy(system_de_path, 0770, AID_SYSTEM, AID_SYSTEM, de_policy))
+-                return false;
+-            if (!prepare_dir_with_policy(vendor_de_path, 0771, AID_ROOT, AID_ROOT, de_policy))
+-                return false;
++            if (!prepare_dir_with_policy(system_de_path, 0770, AID_SYSTEM, AID_SYSTEM, de_policy)) return false;
++            if (!prepare_dir_with_policy(vendor_de_path, 0771, AID_ROOT, AID_ROOT, de_policy)) return false;
+         }
+ 
+-        if (!prepare_dir_with_policy(misc_de_path, 01771, AID_SYSTEM, AID_MISC, de_policy))
+-            return false;
+-        if (!prepare_dir_with_policy(user_de_path, 0771, AID_SYSTEM, AID_SYSTEM, de_policy))
+-            return false;
++        if (!prepare_dir_with_policy(misc_de_path, 01771, AID_SYSTEM, AID_MISC, de_policy)) return false;
++        if (!prepare_dir_with_policy(user_de_path, 0771, AID_SYSTEM, AID_SYSTEM, de_policy)) return false;
+     }
+     if (flags & android::os::IVold::STORAGE_FLAG_CE) {
+         // CE_n key
+@@ -1065,7 +1057,7 @@ bool fscrypt_prepare_user_storage(const std::string& volume_uuid, userid_t user_
+         // scenarios to work correctly on such devices.
+         int ret = SetDefaultAcl(media_ce_path, 02770, AID_MEDIA_RW, AID_MEDIA_RW, {AID_MEDIA_RW});
+         if (ret != android::OK) {
+-            return false;
++            LOG(WARNING) << "Failed to set default ACL on " << media_ce_path << ": " << ret;
+         }
+         if (!prepare_dir_with_policy(misc_ce_path, 01771, AID_SYSTEM, AID_MISC, ce_policy))
+             return false;
+diff --git a/KeyStorage.cpp b/KeyStorage.cpp
+index a186c04..e6c97a6 100644
+--- a/KeyStorage.cpp
++++ b/KeyStorage.cpp
+@@ -360,7 +360,7 @@ static KeystoreOperation BeginKeystoreOp(Keystore& keystore, const std::string&
+     if (!opHandle) return opHandle;
+ 
+     // If key blob wasn't upgraded, nothing left to do.
+-    // if (!opHandle.getUpgradedBlob()) return opHandle;
++    if (!opHandle.getUpgradedBlob()) return opHandle;
+ 
+ //     if (already_upgraded) {
+ //         LOG(ERROR) << "Unexpected case; already-upgraded key " << upgraded_blob_file
+diff --git a/KeyUtil.cpp b/KeyUtil.cpp
+index d7895c9..ad17698 100644
+--- a/KeyUtil.cpp
++++ b/KeyUtil.cpp
+@@ -23,6 +23,8 @@
+ #include <thread>
+ 
+ #include <fcntl.h>
++#include <keyutils.h>
++#include <unistd.h>
+ #include <linux/fscrypt.h>
+ #include <openssl/sha.h>
+ #include <sys/ioctl.h>
+@@ -133,6 +135,94 @@ static bool buildKeySpecifier(fscrypt_key_specifier* spec, const EncryptionPolic
+     }
+ }
+ 
++
++static bool isFsKeyringSupportedImpl() {
++    android::base::unique_fd fd(open("/data", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
++    if (fd == -1) return false;
++    errno = 0;
++    (void)ioctl(fd, FS_IOC_ADD_ENCRYPTION_KEY, NULL);
++    if (errno == ENOTTY) {
++        printf("Kernel does not support FS_IOC_ADD_ENCRYPTION_KEY; using legacy session keyring\n");
++        return false;
++    }
++    return true;
++}
++
++static bool isFsKeyringSupported(void) {
++    static bool supported = isFsKeyringSupportedImpl();
++    return supported;
++}
++
++static bool fillKey(const KeyBuffer& key, fscrypt_key* fs_key) {
++    if (key.size() != FSCRYPT_MAX_KEY_SIZE) {
++        LOG(ERROR) << "Wrong size key " << key.size();
++        return false;
++    }
++    static_assert(FSCRYPT_MAX_KEY_SIZE == sizeof(fs_key->raw), "Mismatch of max key sizes");
++    fs_key->mode = 0;
++    memcpy(fs_key->raw, key.data(), key.size());
++    fs_key->size = key.size();
++    return true;
++}
++
++static char const* const NAME_PREFIXES[] = {"ext4", "f2fs", "fscrypt", nullptr};
++
++static std::string buildLegacyKeyName(const std::string& prefix, const std::string& raw_ref) {
++    std::ostringstream o;
++    for (unsigned char i : raw_ref) {
++        o << std::hex << std::setw(2) << std::setfill('0') << (int)i;
++    }
++    return prefix + ":" + o.str();
++}
++
++static bool fscryptKeyring(key_serial_t* device_keyring) {
++    *device_keyring = keyctl_search(KEY_SPEC_SESSION_KEYRING, "keyring", "fscrypt", 0);
++    if (*device_keyring == -1) {
++        *device_keyring = add_key("keyring", "fscrypt", nullptr, 0, KEY_SPEC_SESSION_KEYRING);
++        if (*device_keyring == -1) {
++            *device_keyring = KEY_SPEC_SESSION_KEYRING;
++        }
++    }
++    return true;
++}
++
++static bool installKeyLegacy(const KeyBuffer& key, const std::string& raw_ref) {
++    KeyBuffer fsKeyBuffer(sizeof(fscrypt_key));
++    fscrypt_key& fs_key = *reinterpret_cast<fscrypt_key*>(fsKeyBuffer.data());
++    if (!fillKey(key, &fs_key)) return false;
++    key_serial_t ses = keyctl_get_keyring_ID(KEY_SPEC_SESSION_KEYRING, 1);
++    key_serial_t device_keyring;
++    fscryptKeyring(&device_keyring);
++    for (char const* const* name_prefix = NAME_PREFIXES; *name_prefix != nullptr; name_prefix++) {
++        auto ref = buildLegacyKeyName(*name_prefix, raw_ref);
++        key_serial_t target = (ses != -1) ? ses : device_keyring;
++        key_serial_t key_id = add_key("logon", ref.c_str(), (void*)&fs_key, sizeof(fs_key), target);
++        if (key_id == -1) {
++            PLOG(ERROR) << "Failed to insert key " << ref;
++            return false;
++        }
++        keyctl_setperm(key_id, 0x3f3f0000);
++        if (device_keyring != -1 && device_keyring != target) {
++            add_key("logon", ref.c_str(), (void*)&fs_key, sizeof(fs_key), device_keyring);
++        }
++    }
++    return true;
++}
++
++static bool evictKeyLegacy(const std::string& raw_ref) {
++    key_serial_t device_keyring;
++    if (!fscryptKeyring(&device_keyring)) return false;
++    bool success = true;
++    for (char const* const* name_prefix = NAME_PREFIXES; *name_prefix != nullptr; name_prefix++) {
++        auto ref = buildLegacyKeyName(*name_prefix, raw_ref);
++        auto key_serial = keyctl_search(device_keyring, "logon", ref.c_str(), 0);
++        if (key_serial == -1 || keyctl_unlink(key_serial, device_keyring) != 0) {
++            success = false;
++        }
++    }
++    return success;
++}
++
+ bool installKey(const std::string& mountpoint, const EncryptionOptions& options,
+                 const KeyBuffer& key, EncryptionPolicy* policy) {
+     const std::lock_guard<std::mutex> lock(fscrypt_keyring_mutex);
+@@ -148,17 +238,29 @@ bool installKey(const std::string& mountpoint, const EncryptionOptions& options,
+             // A key for a v1 policy is specified by an arbitrary 8-byte
+             // "descriptor", which must be provided by userspace.  We use the
+             // first 8 bytes from the double SHA-512 of the key itself.
+-            if (options.use_hw_wrapped_key) {
+-                /* When wrapped key is supported, only the first 32 bytes are
+-                   the same per boot. The second 32 bytes can change as the ephemeral
+-                   key is different. */
+-                policy->key_raw_ref = generateKeyRef((const uint8_t*)key.data(), key.size()/2);
+-            } else {
+-                policy->key_raw_ref = generateKeyRef((const uint8_t*)key.data(), key.size());
++            {
++                std::string ref32 = generateKeyRef((const uint8_t*)key.data(), key.size() / 2);
++                std::string ref64 = generateKeyRef((const uint8_t*)key.data(), key.size());
++                static bool s_use_ref32 = false;
++                if (!options.use_hw_wrapped_key && !s_use_ref32) {
++                    int mfd = open("/data/misc", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++                    struct fscrypt_policy_v1 mpol{};
++                    if (mfd >= 0 && ioctl(mfd, FS_IOC_GET_ENCRYPTION_POLICY, &mpol) == 0) {
++                        std::string disk_ref((char*)mpol.master_key_descriptor, FSCRYPT_KEY_DESCRIPTOR_SIZE);
++                        if (disk_ref == ref32) {
++                            printf("KeyUtil: /data/misc uses key.size()/2 descriptor (QCOM/AOSPA)\n");
++                            s_use_ref32 = true;
++                        }
++                    }
++                    if (mfd >= 0) close(mfd);
++                }
++                policy->key_raw_ref = (options.use_hw_wrapped_key || s_use_ref32) ? ref32 : ref64;
++                if (!isFsKeyringSupported()) {
++                    if (policy->key_raw_ref != ref32) installKeyLegacy(key, ref32);
++                    if (policy->key_raw_ref != ref64) installKeyLegacy(key, ref64);
++                    return installKeyLegacy(key, policy->key_raw_ref);
++                }
+             }
+-//            if (!isFsKeyringSupported()) {
+-//                return installKeyLegacy(key, policy->key_raw_ref);
+-//            }
+             if (!buildKeySpecifier(&arg->key_spec, *policy)) {
+                 return false;
+             }
+@@ -263,6 +365,9 @@ static void waitForBusyFiles(const struct fscrypt_key_specifier key_spec, const
+ 
+ bool evictKey(const std::string& mountpoint, const EncryptionPolicy& policy) {
+     const std::lock_guard<std::mutex> lock(fscrypt_keyring_mutex);
++    if (policy.options.version == 1 && !isFsKeyringSupported()) {
++        return evictKeyLegacy(policy.key_raw_ref);
++    }
+ 
+     android::base::unique_fd fd(open(mountpoint.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+     if (fd == -1) {

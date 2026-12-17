@@ -1,0 +1,29 @@
+diff --git a/vendor/file_contexts b/vendor/file_contexts
+index a2ae309..d278d4f 100644
+--- a/vendor/file_contexts
++++ b/vendor/file_contexts
+@@ -114,7 +114,9 @@ starting_at_board_api(202504, `
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal@1\.[01]-service        u:object_r:hal_thermal_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.example       u:object_r:hal_thermal_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.threadnetwork-service(\.sim)?  u:object_r:hal_threadnetwork_default_exec:s0
+-/(vendor|system/vendor)/bin/hw/android\.hardware\.trusty\.hwcryptohal-service    u:object_r:hal_hwcrypto_default_exec:s0
++starting_at_board_api(202504, `
++    /(vendor|system/vendor)/bin/hw/android\.hardware\.trusty\.hwcryptohal-service    u:object_r:hal_hwcrypto_default_exec:s0
++')
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.tv\.cec@1\.[01]-service        u:object_r:hal_tv_cec_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.tv\.hdmi.cec-service           u:object_r:hal_tv_hdmi_cec_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.tv\.hdmi.connection-service    u:object_r:hal_tv_hdmi_connection_default_exec:s0
+diff --git a/vendor/hal_hwcrypto_default.te b/vendor/hal_hwcrypto_default.te
+index 7cb2eef..3d14ed3 100644
+--- a/vendor/hal_hwcrypto_default.te
++++ b/vendor/hal_hwcrypto_default.te
+@@ -1,3 +1,4 @@
++starting_at_board_api(202504, `
+ type hal_hwcrypto_default, domain;
+ hal_server_domain(hal_hwcrypto_default, hal_hwcrypto)
+ 
+@@ -10,3 +11,4 @@ allow hal_hwcrypto_default ion_device:chr_file rw_file_perms;
+ binder_call(hal_hwcrypto_client, hal_hwcrypto_server);
+ hal_attribute_service(hal_hwcrypto, hal_hwcrypto_service);
+ binder_use(hal_hwcrypto_server);
++')
